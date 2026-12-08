@@ -1,0 +1,116 @@
+# Matched Pythia / Herwig mc23e preprocessing.
+#   pythia.yaml : PhPy8 601589 non-all-hadronic, mc23e (e8549_s4369_r16083_p6859), full sim
+#   herwig.yaml : PhH7 601414 single-lepton + 601415 dilepton, mc23e (e8514_s4369_r16083_p6859),
+#                 mixed per event at sigma_dil/sigma_SL = 0.2403 by
+#                 domain-alignment-toolkit/scripts/mix_ttbar_channels.py (non-all-hadronic-like)
+# The two configs MUST stay identical except for the `ttbar` input pattern and `global`
+# paths (YAML anchors cannot cross !include files, so they are kept as two full files).
+# Check with:  diff pythia.yaml herwig.yaml
+# Run each config separately: preprocess --config domain_alignment/mc23e/<pythia|herwig>.yaml
+#
+# Counts: same per-class numbers in both runs, so the flavour fractions are equal. They are
+# sized to ~90% of the Pythia mc23e train availability in 20 < pT < 250 GeV (the smaller sample;
+# the Herwig mix has ~1.4x more of every class). s-jets are the least populated and used as
+# the resampling target. Measured train availability, Pythia / Herwig mix (M jets):
+#   b 30.1/42.4  c 6.93/9.35  s 5.47/7.75  ud 14.1/20.0  g 16.6/24.9  tau 2.88/4.04
+#
+# lowpt only: ttbar has <4% of jets above 250 GeV, and these samples are not used for a
+# high-pT (Z') region.
+
+variables: !include domain_alignment/mc23e/variables-ghost.yaml
+global_cuts: !include domain_alignment/simple-split.yaml
+
+# PhH7 601414 SL + 601415 dil mixed per event (scripts/mix_ttbar_channels.py), mc23e, full sim
+ttbar: &ttbar
+  name: ttbar
+  equal_global_objects: False
+  pattern:
+    - "user.smohiuddin.601414_601415.e8514_s4369_r16083_p6859.tdd.GN3Legacy.25_2_76.mix_nonallhad_output.h5/*.h5"
+
+lowpt: &lowpt
+  name: lowpt
+  cuts:
+    - [pt_btagJes, ">", 20_000]
+    - [pt_btagJes, "<", 250_000]
+
+components:
+  - region:
+      <<: *lowpt
+    sample:
+      <<: *ttbar
+    classes: [ghostbjets]
+    num_global_objects: 27_000_000
+    num_global_objects_val: 3_000_000
+    num_global_objects_test: 3_000_000
+
+  - region:
+      <<: *lowpt
+    sample:
+      <<: *ttbar
+    classes: [ghostcjets]
+    num_global_objects: 6_000_000
+    num_global_objects_val: 650_000
+    num_global_objects_test: 650_000
+
+  - region:
+      <<: *lowpt
+    sample:
+      <<: *ttbar
+    classes: [ghostsjets]
+    num_global_objects: 4_800_000
+    num_global_objects_val: 500_000
+    num_global_objects_test: 500_000
+
+  - region:
+      <<: *lowpt
+    sample:
+      <<: *ttbar
+    classes: [ghostudjets]
+    num_global_objects: 12_500_000
+    num_global_objects_val: 1_400_000
+    num_global_objects_test: 1_400_000
+
+  - region:
+      <<: *lowpt
+    sample:
+      <<: *ttbar
+    classes: [ghostgjets]
+    num_global_objects: 14_500_000
+    num_global_objects_val: 1_600_000
+    num_global_objects_test: 1_600_000
+
+  - region:
+      <<: *lowpt
+    sample:
+      <<: *ttbar
+    classes: [ghosttaujets]
+    num_global_objects: 2_500_000
+    num_global_objects_val: 280_000
+    num_global_objects_test: 280_000
+
+# Each run resamples pT/|eta| of every class to its own s-jet spectrum. The two generators'
+# s-jet spectra are close but not identical, so check the per-class pT/|eta| agreement
+# between the two outputs after preprocessing (domain-alignment-toolkit merge step).
+resampling:
+  target: ghostsjets
+  method: countup
+  sampling_fraction: auto
+  variables:
+    pt_btagJes:
+      bins: [[20_000, 250_000, 46]]
+    absEta_btagJes:
+      bins: [[0, 2.5, 10]]
+
+# note: sensible defaults are defined in the PreprocessingConfig constructor
+global:
+  global_name: jets
+  batch_size: 1_000_000
+  num_global_objects_estimate: 5_000_000
+  # The auto sampling fraction is computed from an availability estimate; with the default
+  # (1M contiguous rows) it overshot Herwig val c-jets on the event-mixed shards (1.33M est. vs
+  # 1.17M true) and the component ran out 575 jets short. 20M rows estimate within a few %.
+  # Added after the Pythia run (which did not need it); only affects the sampling fraction.
+  num_global_objects_estimate_available: 20_000_000
+  base_dir: /lcrc/group/ATLAS/users/smohiuddin/domain_alignment/data/mc23e-herwig-resampled/
+  ntuple_dir: /lcrc/group/ATLAS/users/smohiuddin/domain_alignment/data/ntuples_mc23e/
+  vds_dir: /lcrc/group/ATLAS/users/smohiuddin/domain_alignment/data/ntuples_mc23e/vds/
