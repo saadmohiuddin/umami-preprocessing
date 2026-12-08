@@ -24,6 +24,21 @@ if TYPE_CHECKING:  # pragma: no cover
     pass
 
 
+HALF_MAX = float(np.finfo(np.float16).max)
+
+
+def clip_to_half(batch: dict[str, np.ndarray], full_precision_vars: list[str]) -> None:
+    """Clip (in place) finite floats which are written at half precision to the float16 range.
+
+    Otherwise values beyond +-65504 silently overflow to +-inf when cast to float16.
+    """
+    for array in batch.values():
+        for field in array.dtype.names or ():
+            if field in full_precision_vars or not np.issubdtype(array.dtype[field], np.floating):
+                continue
+            np.clip(array[field], -HALF_MAX, HALF_MAX, out=array[field])
+
+
 # TODO move these to some util place
 def get_all_datasets(file: Path | str) -> dict[str, None]:
     """Return a dictionary with all the groups in the h5 file.
@@ -235,6 +250,7 @@ class SplitContainers:
                             usemask=False,
                         )
 
+                clip_to_half(sel_batch, fp_vars)
                 writer.write(sel_batch)
 
             if (i + 1) % verbose_freq == 0:

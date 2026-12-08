@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import functools
+import glob
 import logging as log
 import subprocess
 from copy import copy
@@ -24,7 +25,7 @@ from upp.classes.plotting_config import PlottingConfig
 from upp.classes.resampling_config import ResamplingConfig
 from upp.classes.reweight_config import ReweightConfig
 from upp.classes.variable_config import VariableConfig
-from upp.utils.tools import path_append
+from upp.utils.tools import common_fields, path_append
 
 # support inclusion of yaml files in the config dir
 YamlIncludeConstructor.add_to_loader_class(
@@ -270,8 +271,19 @@ class PreprocessingConfig:
                 selectors[name] = TrackSelector(Cuts.from_list(selection))
 
         # configure variables
+        keep_all_fields = None
+        if self.is_test and not self.skip_checks:
+            # one file per input container is enough, the schema is fixed per container
+            files = {
+                f
+                for c in self.components
+                for p in c.sample.path
+                for f in sorted(glob.glob(str(p)) if "*" in str(p) else [str(p)])[:1]
+            }
+            if files:
+                keep_all_fields = common_fields(sorted(files))
         self.variables = VariableConfig(
-            self.config["variables"], self.global_name, self.is_test, selectors
+            self.config["variables"], self.global_name, self.is_test, selectors, keep_all_fields
         )
         if self.sampl_cfg is not None and self.sampl_cfg.variables:
             self.variables = self.variables.add_global_vars(

@@ -14,6 +14,7 @@ from upp.stages.hist import bin_global_objects
 
 # from ftag_rw.weights.rw_utils import get_sample_weights
 from upp.stages.reweight import Reweight
+from upp.utils.tools import common_fields
 
 
 class RWMerge:
@@ -88,7 +89,12 @@ class RWMerge:
             + (1 if total_global_objects % num_global_objects_per_file != 0 else 0)
         ) or 1
 
-        variables = self.config.variables.combined() if self.config.split != "test" else None
+        if self.config.split != "test":
+            variables = self.config.variables.combined()
+        else:
+            # all variables, restricted to those present in every input file
+            fields = common_fields(all_files)
+            variables = {k: v for k, v in fields.items() if k != "cutBookkeeper"} or None
         if variables and "flavour_label" not in variables:
             variables[self.config.global_name] += ["flavour_label"]
         args_list = []

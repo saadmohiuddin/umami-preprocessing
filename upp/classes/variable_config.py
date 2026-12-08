@@ -12,6 +12,8 @@ class VariableConfig:
     global_name: str = "jets"
     keep_all: bool = False
     selectors: dict[str, TrackSelector] | None = None
+    # With keep_all, restrict "all" to these fields (common to all inputs), if given
+    keep_all_fields: dict[str, list[str]] | None = None
 
     def __post_init__(self):
         for track_vars in self.tracks.values():
@@ -21,7 +23,11 @@ class VariableConfig:
         combined = {}
         for name in self.variables:
             if self.keep_all:
-                combined[name] = None
+                combined[name] = (
+                    list(self.keep_all_fields[name])
+                    if self.keep_all_fields and name in self.keep_all_fields
+                    else None
+                )
             else:
                 combined[name] = self[name]["inputs"] + self[name].get("labels", [])
         return combined
@@ -37,7 +43,11 @@ class VariableConfig:
     def add_global_vars(self, variables: list[str], kind: str = "inputs") -> VariableConfig:
         """Return a new VariableConfig instance."""
         vc = VariableConfig(
-            deepcopy(self.variables), self.global_name, self.keep_all, self.selectors
+            deepcopy(self.variables),
+            self.global_name,
+            self.keep_all,
+            self.selectors,
+            self.keep_all_fields,
         )
         vc.global_objects[kind] = list(dict.fromkeys(vc.global_objects[kind] + variables))
         return vc
